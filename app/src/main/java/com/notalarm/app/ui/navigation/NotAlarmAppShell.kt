@@ -1,0 +1,241 @@
+package com.notalarm.app.ui.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.notalarm.app.core.designsystem.LocalAppTokens
+import com.notalarm.app.core.designsystem.components.ClockFaceView
+import com.notalarm.app.core.designsystem.components.NotAlarmCard
+import com.notalarm.app.core.designsystem.components.NotAlarmEmptyState
+import com.notalarm.app.feature.settings.SettingsScreen
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NotAlarmAppShell() {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentTab = TopLevelTab.entries.firstOrNull { tab ->
+        backStackEntry?.destination?.hierarchy?.any { it.route == tab.route } == true
+    }
+    val showChrome = currentTab != null
+    val tokens = LocalAppTokens.current
+
+    Scaffold(
+        containerColor = tokens.colors.canvas,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            if (showChrome) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = tokens.colors.canvas,
+                        titleContentColor = tokens.colors.inkPrimary,
+                        actionIconContentColor = tokens.colors.inkPrimary
+                    ),
+                    title = {
+                        Text(
+                            text = currentTab?.labelTr ?: "NotAlarm",
+                            style = tokens.typography.headline
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = { navController.navigate(AppRoutes.SETTINGS) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Palette,
+                                contentDescription = "Görünüm & Ayarlar"
+                            )
+                        }
+                    }
+                )
+            }
+        },
+        bottomBar = {
+            if (showChrome) {
+                NotAlarmBottomBar(
+                    selectedTab = currentTab,
+                    onSelectTab = { tab ->
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = TopLevelTab.NOTES.route,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            composable(TopLevelTab.NOTES.route) {
+                PlaceholderNotesTab()
+            }
+            composable(TopLevelTab.ALARMS.route) {
+                PlaceholderAlarmsTab()
+            }
+            composable(TopLevelTab.ROUTINES.route) {
+                PlaceholderRoutinesTab()
+            }
+            composable(AppRoutes.SETTINGS) {
+                SettingsScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotAlarmBottomBar(
+    selectedTab: TopLevelTab?,
+    onSelectTab: (TopLevelTab) -> Unit
+) {
+    val tokens = LocalAppTokens.current
+    val haptic = LocalHapticFeedback.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(tokens.colors.surface)
+    ) {
+        HorizontalDivider(color = tokens.colors.border, thickness = tokens.shapes.borderWidth)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TopLevelTab.entries.forEach { tab ->
+                val isSelected = selectedTab == tab
+                val pillShape = RoundedCornerShape(tokens.shapes.controlRadius)
+                val interactionSource = remember { MutableInteractionSource() }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(pillShape)
+                        .background(
+                            if (isSelected) tokens.colors.surfaceSubtle else Color.Transparent
+                        )
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null
+                        ) {
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectTab(tab)
+                            }
+                        }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.labelTr,
+                        tint = if (isSelected) tokens.colors.accent else tokens.colors.inkSecondary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Text(
+                        text = tab.labelTr,
+                        style = tokens.typography.label,
+                        color = if (isSelected) tokens.colors.inkPrimary else tokens.colors.inkSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceholderNotesTab() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        NotAlarmEmptyState(
+            icon = Icons.AutoMirrored.Outlined.StickyNote2,
+            title = "Notlar Alanı Hazır",
+            subtitle = "Sağ üstteki palet ikonundan temaları canlı deneyebilirsin. Notlar, fotoğraf/ses ve hatırlatıcı bağlama Faz 3'te eklenecek."
+        )
+    }
+}
+
+@Composable
+private fun PlaceholderAlarmsTab() {
+    val tokens = LocalAppTokens.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        NotAlarmCard(contentPadding = PaddingValues(18.dp)) {
+            ClockFaceView(
+                style = tokens.clockFaceStyle,
+                nextAlarmLabel = "Alarm motoru Faz 4'te bağlanıyor"
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        NotAlarmEmptyState(
+            icon = Icons.Outlined.Alarm,
+            title = "Alarmlar & Hatırlatıcılar",
+            subtitle = "Saat yüzünü ayarlardan Dijital, Minimal veya Analog olarak değiştirebilirsin."
+        )
+    }
+}
+
+@Composable
+private fun PlaceholderRoutinesTab() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        NotAlarmEmptyState(
+            icon = Icons.Outlined.EventRepeat,
+            title = "Rutinler Hazırlanıyor",
+            subtitle = "Adımlı sabah akışları ve günlük listeler Faz 5'te eklenecek."
+        )
+    }
+}
