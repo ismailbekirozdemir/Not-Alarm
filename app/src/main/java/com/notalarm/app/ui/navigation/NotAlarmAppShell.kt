@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -45,12 +43,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.notalarm.app.core.designsystem.LocalAppTokens
-import com.notalarm.app.core.designsystem.components.NotAlarmEmptyState
 import com.notalarm.app.feature.alarms.AlarmEditorScreen
 import com.notalarm.app.feature.alarms.AlarmsScreen
 import com.notalarm.app.feature.notes.NoteCaptureMode
 import com.notalarm.app.feature.notes.NoteEditorScreen
 import com.notalarm.app.feature.notes.NotesScreen
+import com.notalarm.app.feature.routines.RoutineEditorScreen
+import com.notalarm.app.feature.routines.RoutineRunnerScreen
+import com.notalarm.app.feature.routines.RoutinesScreen
 import com.notalarm.app.feature.settings.SettingsScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,9 +73,7 @@ fun NotAlarmAppShell(
             navController.navigate(AppRoutes.noteEditor(noteId = openNoteId))
             onDeepLinkConsumed()
         } else if (launchRoutineId != null && launchRoutineId > 0L) {
-            navController.navigate(TopLevelTab.ROUTINES.route) {
-                launchSingleTop = true
-            }
+            navController.navigate(AppRoutes.routineRunner(routineId = launchRoutineId))
             onDeepLinkConsumed()
         }
     }
@@ -180,7 +178,37 @@ fun NotAlarmAppShell(
                 )
             }
             composable(TopLevelTab.ROUTINES.route) {
-                PlaceholderRoutinesTab()
+                RoutinesScreen(
+                    onCreateRoutine = { navController.navigate(AppRoutes.routineEditor(0L)) },
+                    onEditRoutine = { id -> navController.navigate(AppRoutes.routineEditor(id)) },
+                    onStartRunner = { id -> navController.navigate(AppRoutes.routineRunner(id)) }
+                )
+            }
+            composable(
+                route = AppRoutes.ROUTINE_EDITOR_PATTERN,
+                arguments = listOf(
+                    navArgument("routineId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                )
+            ) {
+                RoutineEditorScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                route = AppRoutes.ROUTINE_RUNNER_PATTERN,
+                arguments = listOf(
+                    navArgument("routineId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                )
+            ) {
+                RoutineRunnerScreen(
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable(AppRoutes.SETTINGS) {
                 SettingsScreen(
@@ -249,19 +277,5 @@ private fun NotAlarmBottomBar(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PlaceholderRoutinesTab() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        NotAlarmEmptyState(
-            icon = Icons.Outlined.EventRepeat,
-            title = "Rutinler Hazırlanıyor",
-            subtitle = "Adımlı sabah akışları ve günlük listeler Faz 5'te eklenecek."
-        )
     }
 }
