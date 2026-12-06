@@ -1,6 +1,8 @@
 package com.notalarm.app.feature.settings
 
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,16 +29,26 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +74,8 @@ import com.notalarm.app.core.designsystem.components.NotAlarmCard
 import com.notalarm.app.core.designsystem.components.SectionHeader
 import com.notalarm.app.core.designsystem.components.SegmentedSelector
 import com.notalarm.app.core.model.DismissChallengeType
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -70,11 +84,36 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val backupState by viewModel.backupState.collectAsStateWithLifecycle()
     val tokens = LocalAppTokens.current
     val haptic = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackup(uri)
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackup(uri)
+        }
+    }
+
+    LaunchedEffect(backupState.statusMessage) {
+        val msg = backupState.statusMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearBackupMessage()
+    }
 
     Scaffold(
         containerColor = tokens.colors.canvas,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -373,26 +412,76 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(title = "Veri & Yedekleme")
                     NotAlarmCard(contentPadding = PaddingValues(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Backup,
-                                contentDescription = null,
-                                tint = tokens.colors.inkSecondary
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Yerel Yedekleme (ZIP / JSON)",
-                                    style = tokens.typography.title,
-                                    color = tokens.colors.inkPrimary
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Backup,
+                                    contentDescription = null,
+                                    tint = tokens.colors.accent
                                 )
-                                Text(
-                                    text = "Tüm notlar, medya dosyaları, alarmlar ve rutinleri dışa/içe aktarma Faz 6'da bağlanacak.",
-                                    style = tokens.typography.body,
-                                    color = tokens.colors.inkSecondary
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Tam Yerel Yedekleme (ZIP)",
+                                        style = tokens.typography.title,
+                                        color = tokens.colors.inkPrimary
+                                    )
+                                    Text(
+                                        text = "Tüm notlar, fotoğraf/ses kayıtları, alarmlar, rutinler ve tema tercihleri tek yerel ZIP dosyasına aktarılır.",
+                                        style = tokens.typography.body,
+                                        color = tokens.colors.inkSecondary
+                                    )
+                                }
+                            }
+
+                            if (backupState.isWorking) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = tokens.colors.accent,
+                                    trackColor = tokens.colors.surfaceSubtle
                                 )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val stamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+                                        exportLauncher.launch("notalarm-yedek-$stamp.zip")
+                                    },
+                                    enabled = !backupState.isWorking,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(tokens.shapes.controlRadius),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = tokens.colors.accent,
+                                        contentColor = tokens.colors.onAccent
+                                    )
+                                ) {
+                                    Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Dışa Aktar", style = tokens.typography.label)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                                    },
+                                    enabled = !backupState.isWorking,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(tokens.shapes.controlRadius)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.FileDownload,
+                                        contentDescription = null,
+                                        tint = tokens.colors.inkPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Geri Yükle", style = tokens.typography.label, color = tokens.colors.inkPrimary)
+                                }
                             }
                         }
                     }
