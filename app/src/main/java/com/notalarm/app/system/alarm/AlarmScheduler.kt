@@ -21,6 +21,7 @@ object AlarmContracts {
     const val ACTION_START_ALARM = "com.notalarm.app.ACTION_START_ALARM"
     const val ACTION_SNOOZE_ALARM = "com.notalarm.app.ACTION_SNOOZE_ALARM"
     const val ACTION_DISMISS_ALARM = "com.notalarm.app.ACTION_DISMISS_ALARM"
+    const val ACTION_ALARM_RING_FINISHED = "com.notalarm.app.ACTION_ALARM_RING_FINISHED"
 
     const val ACTION_NOTIF_COMPLETE = "com.notalarm.app.ACTION_NOTIF_COMPLETE"
     const val ACTION_NOTIF_SNOOZE_15 = "com.notalarm.app.ACTION_NOTIF_SNOOZE_15"

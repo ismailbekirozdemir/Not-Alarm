@@ -29,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.notalarm.app.core.datastore.ClockFaceStyle
 import com.notalarm.app.core.designsystem.LocalAppTokens
 import kotlinx.coroutines.delay
@@ -40,13 +43,21 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun rememberCurrentDateTime(): LocalDateTime {
+fun rememberCurrentDateTime(tickEverySecond: Boolean = true): LocalDateTime {
+    val lifecycleOwner = LocalLifecycleOwner.current
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = LocalDateTime.now()
-            val millisToNextSecond = 1000L - (System.currentTimeMillis() % 1000L)
-            delay(millisToNextSecond.coerceAtLeast(100L))
+    LaunchedEffect(lifecycleOwner, tickEverySecond) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = LocalDateTime.now()
+                val currentMs = System.currentTimeMillis()
+                val delayMs = if (tickEverySecond) {
+                    (1000L - (currentMs % 1000L)).coerceAtLeast(100L)
+                } else {
+                    (60_000L - (currentMs % 60_000L)).coerceAtLeast(500L)
+                }
+                delay(delayMs)
+            }
         }
     }
     return now
@@ -56,10 +67,13 @@ fun rememberCurrentDateTime(): LocalDateTime {
 fun ClockFaceView(
     style: ClockFaceStyle,
     modifier: Modifier = Modifier,
-    dateTime: LocalDateTime = rememberCurrentDateTime(),
+    dateTime: LocalDateTime? = null,
     nextAlarmLabel: String? = null,
     compact: Boolean = false
 ) {
+    val resolvedDateTime = dateTime ?: rememberCurrentDateTime(
+        tickEverySecond = style != ClockFaceStyle.MINIMAL
+    )
     val tokens = LocalAppTokens.current
     val trLocale = remember { Locale("tr", "TR") }
     val dateFormatter = remember(trLocale) {
@@ -77,7 +91,7 @@ fun ClockFaceView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = String.format(trLocale, "%02d:%02d", dateTime.hour, dateTime.minute),
+                        text = String.format(trLocale, "%02d:%02d", resolvedDateTime.hour, resolvedDateTime.minute),
                         style = if (compact) {
                             tokens.typography.clockDisplay.copy(fontSize = 38.sp, lineHeight = 42.sp)
                         } else {
@@ -86,7 +100,7 @@ fun ClockFaceView(
                         color = tokens.colors.inkPrimary
                     )
                     Text(
-                        text = String.format(trLocale, "%02d", dateTime.second),
+                        text = String.format(trLocale, "%02d", resolvedDateTime.second),
                         style = tokens.typography.monoMeta.copy(
                             fontSize = if (compact) 14.sp else 18.sp,
                             fontWeight = FontWeight.SemiBold
@@ -102,7 +116,7 @@ fun ClockFaceView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = dateTime.format(dateFormatter),
+                        text = resolvedDateTime.format(dateFormatter),
                         style = tokens.typography.body,
                         color = tokens.colors.inkSecondary
                     )
@@ -119,13 +133,13 @@ fun ClockFaceView(
                 horizontalAlignment = Alignment.Start
             ) {
                 Text(
-                    text = dateTime.format(dateFormatter).uppercase(trLocale),
+                    text = resolvedDateTime.format(dateFormatter).uppercase(trLocale),
                     style = tokens.typography.label,
                     color = tokens.colors.inkMuted
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = String.format(trLocale, "%02d:%02d", dateTime.hour, dateTime.minute),
+                    text = String.format(trLocale, "%02d:%02d", resolvedDateTime.hour, resolvedDateTime.minute),
                     style = tokens.typography.clockDisplay.copy(
                         fontSize = if (compact) 34.sp else 46.sp,
                         lineHeight = if (compact) 38.sp else 50.sp,
@@ -149,9 +163,9 @@ fun ClockFaceView(
                 horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 BraunAnalogClock(
-                    hour = dateTime.hour,
-                    minute = dateTime.minute,
-                    second = dateTime.second,
+                    hour = resolvedDateTime.hour,
+                    minute = resolvedDateTime.minute,
+                    second = resolvedDateTime.second,
                     dialSize = dialSize
                 )
                 Column(
@@ -159,12 +173,12 @@ fun ClockFaceView(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = String.format(trLocale, "%02d:%02d", dateTime.hour, dateTime.minute),
+                        text = String.format(trLocale, "%02d:%02d", resolvedDateTime.hour, resolvedDateTime.minute),
                         style = tokens.typography.headline.copy(fontFeatureSettings = "tnum"),
                         color = tokens.colors.inkPrimary
                     )
                     Text(
-                        text = dateTime.format(dateFormatter),
+                        text = resolvedDateTime.format(dateFormatter),
                         style = tokens.typography.body,
                         color = tokens.colors.inkSecondary
                     )

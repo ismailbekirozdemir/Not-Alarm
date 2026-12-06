@@ -1,12 +1,15 @@
 package com.notalarm.app.system.alarm
 
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.os.UserManager
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -70,10 +73,24 @@ class AlarmRingActivity : ComponentActivity() {
     private val viewModel: AlarmRingViewModel by viewModels()
     private var alarmId: Long = -1L
 
+    private val ringFinishedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AlarmContracts.ACTION_ALARM_RING_FINISHED) {
+                finishAndRemoveTask()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureLockScreenWindow()
         enableEdgeToEdge()
+        ContextCompat.registerReceiver(
+            this,
+            ringFinishedReceiver,
+            IntentFilter(AlarmContracts.ACTION_ALARM_RING_FINISHED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         alarmId = intent.getLongExtra(AlarmContracts.EXTRA_ALARM_ID, -1L)
         val userManager = getSystemService(Context.USER_SERVICE) as UserManager
@@ -104,6 +121,11 @@ class AlarmRingActivity : ComponentActivity() {
         alarmId = intent.getLongExtra(AlarmContracts.EXTRA_ALARM_ID, -1L)
         val userManager = getSystemService(Context.USER_SERVICE) as UserManager
         viewModel.loadAlarm(alarmId, userManager.isUserUnlocked)
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(ringFinishedReceiver) }
+        super.onDestroy()
     }
 
     private fun configureLockScreenWindow() {

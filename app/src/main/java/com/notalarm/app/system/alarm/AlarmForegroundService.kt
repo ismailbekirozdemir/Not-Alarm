@@ -45,6 +45,7 @@ class AlarmForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaPlayer: MediaPlayer? = null
     private var fadeJob: Job? = null
+    private var autoSilenceJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeAlarmId: Long = -1L
 
@@ -107,6 +108,7 @@ class AlarmForegroundService : Service() {
                     startForegroundCompat(alarmId, richNotif)
                     startAlarmAudio(alarm)
                     if (alarm.vibrate) startVibration()
+                    scheduleAutoSilence(alarm)
                 }
             }
         }
@@ -226,9 +228,28 @@ class AlarmForegroundService : Service() {
         }
     }
 
+    private fun scheduleAutoSilence(alarm: AlarmEntity) {
+        autoSilenceJob?.cancel()
+        autoSilenceJob = serviceScope.launch {
+            delay(AUTO_SILENCE_MS)
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                finalizeAlarmOnDismiss(alarm.id)
+            }
+            notificationHelper.showMissedAlarmNotification(
+                alarmId = alarm.id,
+                label = alarm.label,
+                hour = alarm.hour,
+                minute = alarm.minute
+            )
+            stopRingingAndSelf()
+        }
+    }
+
     private fun stopAudioAndVibration() {
         fadeJob?.cancel()
         fadeJob = null
+        autoSilenceJob?.cancel()
+        autoSilenceJob = null
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
@@ -247,7 +268,7 @@ class AlarmForegroundService : Service() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "notalarm:AlarmRingWakeLock")
-            .apply { acquire(10 * 60_000L) }
+            .apply { acquire(AUTO_SILENCE_MS) }
     }
 
     private fun stopRingingAndSelf() {
@@ -256,6 +277,9 @@ class AlarmForegroundService : Service() {
             if (activeAlarmId > 0L) {
                 notificationHelper.cancelAlarmNotification(activeAlarmId)
             }
+            sendBroadcast(
+                Intent(AlarmContracts.ACTION_ALARM_RING_FINISHED).setPackage(packageName)
+            )
             runCatching {
                 if (wakeLock?.isHeld == true) wakeLock?.release()
             }
@@ -272,5 +296,9 @@ class AlarmForegroundService : Service() {
         }
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val AUTO_SILENCE_MS = 10 * 60_000L
     }
 }

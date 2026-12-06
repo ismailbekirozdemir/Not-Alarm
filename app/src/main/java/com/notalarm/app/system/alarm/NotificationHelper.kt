@@ -199,6 +199,39 @@ class NotificationHelper @Inject constructor(
         manager.cancel(alarmForegroundNotificationId(alarmId))
     }
 
+    fun showMissedAlarmNotification(
+        alarmId: Long,
+        label: String,
+        hour: Int,
+        minute: Int
+    ) {
+        ensureChannelsCreated()
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            (alarmId * 10 + 11).toInt(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val timeText = String.format(Locale.US, "%02d:%02d", hour, minute)
+        val title = if (label.isNotBlank()) "Kaçırılan Alarm — $timeText • $label" else "Kaçırılan Alarm — $timeText"
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS_STANDARD)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText("Pil tasarrufu için 10 dakika sonunda otomatik susturuldu")
+            .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .build()
+
+        runCatching {
+            manager.notify(missedNotificationId(alarmId), notification)
+        }
+    }
+
     companion object {
         const val CHANNEL_ALARMS_URGENT = "alarms_urgent"
         const val CHANNEL_REMINDERS_STANDARD = "reminders_standard"
@@ -207,5 +240,6 @@ class NotificationHelper @Inject constructor(
 
         fun alarmForegroundNotificationId(alarmId: Long): Int = (10_000 + (alarmId % 50_000)).toInt()
         fun reminderNotificationId(alarmId: Long): Int = (70_000 + (alarmId % 50_000)).toInt()
+        fun missedNotificationId(alarmId: Long): Int = (130_000 + (alarmId % 50_000)).toInt()
     }
 }
