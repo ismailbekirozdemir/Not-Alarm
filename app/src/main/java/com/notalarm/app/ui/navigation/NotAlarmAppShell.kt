@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Palette
@@ -42,14 +40,19 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.notalarm.app.core.designsystem.LocalAppTokens
 import com.notalarm.app.core.designsystem.components.ClockFaceView
 import com.notalarm.app.core.designsystem.components.NotAlarmCard
 import com.notalarm.app.core.designsystem.components.NotAlarmEmptyState
+import com.notalarm.app.feature.notes.NoteCaptureMode
+import com.notalarm.app.feature.notes.NoteEditorScreen
+import com.notalarm.app.feature.notes.NotesScreen
 import com.notalarm.app.feature.settings.SettingsScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,7 +119,31 @@ fun NotAlarmAppShell() {
                 .padding(innerPadding)
         ) {
             composable(TopLevelTab.NOTES.route) {
-                PlaceholderNotesTab()
+                NotesScreen(
+                    onOpenNote = { noteId ->
+                        navController.navigate(AppRoutes.noteEditor(noteId = noteId))
+                    },
+                    onCreateNote = { mode ->
+                        navController.navigate(AppRoutes.noteEditor(noteId = 0L, mode = mode))
+                    }
+                )
+            }
+            composable(
+                route = AppRoutes.NOTE_EDITOR_PATTERN,
+                arguments = listOf(
+                    navArgument("noteId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    },
+                    navArgument("mode") {
+                        type = NavType.StringType
+                        defaultValue = NoteCaptureMode.TEXT.name
+                    }
+                )
+            ) {
+                NoteEditorScreen(
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable(TopLevelTab.ALARMS.route) {
                 PlaceholderAlarmsTab()
@@ -195,17 +222,6 @@ private fun NotAlarmBottomBar(
 }
 
 @Composable
-private fun PlaceholderNotesTab() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        NotAlarmEmptyState(
-            icon = Icons.AutoMirrored.Outlined.StickyNote2,
-            title = "Notlar Alanı Hazır",
-            subtitle = "Sağ üstteki palet ikonundan temaları canlı deneyebilirsin. Notlar, fotoğraf/ses ve hatırlatıcı bağlama Faz 3'te eklenecek."
-        )
-    }
-}
-
-@Composable
 private fun PlaceholderAlarmsTab() {
     val tokens = LocalAppTokens.current
     Column(
@@ -231,7 +247,10 @@ private fun PlaceholderAlarmsTab() {
 
 @Composable
 private fun PlaceholderRoutinesTab() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
         NotAlarmEmptyState(
             icon = Icons.Outlined.EventRepeat,
             title = "Rutinler Hazırlanıyor",
