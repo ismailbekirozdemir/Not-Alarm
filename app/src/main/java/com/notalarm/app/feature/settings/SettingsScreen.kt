@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -367,32 +366,12 @@ fun SettingsScreen(
             }
 
             item {
+                ReliabilitySection()
+            }
+
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(title = "Sistem & Veri")
-                    NotAlarmCard(contentPadding = PaddingValues(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.VerifiedUser,
-                                contentDescription = null,
-                                tint = tokens.colors.inkSecondary
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Güvenilirlik & İzin Merkezi",
-                                    style = tokens.typography.title,
-                                    color = tokens.colors.inkPrimary
-                                )
-                                Text(
-                                    text = "Tam zamanlı alarm, kilit ekranı ve pil kısıtlaması denetimleri Faz 4'te bağlanacak.",
-                                    style = tokens.typography.body,
-                                    color = tokens.colors.inkSecondary
-                                )
-                            }
-                        }
-                    }
+                    SectionHeader(title = "Veri & Yedekleme")
                     NotAlarmCard(contentPadding = PaddingValues(14.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

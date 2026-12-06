@@ -1,5 +1,6 @@
 package com.notalarm.app.domain.alarm
 
+import com.notalarm.app.system.alarm.AlarmScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -12,5 +13,5 @@ abstract class AlarmPortModule {
 
     @Binds
     @Singleton
-    abstract fun bindAlarmSchedulingPort(impl: NoOpAlarmSchedulingPort): AlarmSchedulingPort
+    abstract fun bindAlarmSchedulingPort(impl: AlarmScheduler): AlarmSchedulingPort
 }

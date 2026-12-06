@@ -4,20 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,9 +45,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.notalarm.app.core.designsystem.LocalAppTokens
-import com.notalarm.app.core.designsystem.components.ClockFaceView
-import com.notalarm.app.core.designsystem.components.NotAlarmCard
 import com.notalarm.app.core.designsystem.components.NotAlarmEmptyState
+import com.notalarm.app.feature.alarms.AlarmEditorScreen
+import com.notalarm.app.feature.alarms.AlarmsScreen
 import com.notalarm.app.feature.notes.NoteCaptureMode
 import com.notalarm.app.feature.notes.NoteEditorScreen
 import com.notalarm.app.feature.notes.NotesScreen
@@ -57,7 +55,11 @@ import com.notalarm.app.feature.settings.SettingsScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotAlarmAppShell() {
+fun NotAlarmAppShell(
+    openNoteId: Long? = null,
+    launchRoutineId: Long? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentTab = TopLevelTab.entries.firstOrNull { tab ->
@@ -65,6 +67,18 @@ fun NotAlarmAppShell() {
     }
     val showChrome = currentTab != null
     val tokens = LocalAppTokens.current
+
+    LaunchedEffect(openNoteId, launchRoutineId) {
+        if (openNoteId != null && openNoteId > 0L) {
+            navController.navigate(AppRoutes.noteEditor(noteId = openNoteId))
+            onDeepLinkConsumed()
+        } else if (launchRoutineId != null && launchRoutineId > 0L) {
+            navController.navigate(TopLevelTab.ROUTINES.route) {
+                launchSingleTop = true
+            }
+            onDeepLinkConsumed()
+        }
+    }
 
     Scaffold(
         containerColor = tokens.colors.canvas,
@@ -146,7 +160,24 @@ fun NotAlarmAppShell() {
                 )
             }
             composable(TopLevelTab.ALARMS.route) {
-                PlaceholderAlarmsTab()
+                AlarmsScreen(
+                    onCreateAlarm = { navController.navigate(AppRoutes.alarmEditor(0L)) },
+                    onEditAlarm = { alarmId -> navController.navigate(AppRoutes.alarmEditor(alarmId)) },
+                    onOpenSettings = { navController.navigate(AppRoutes.SETTINGS) }
+                )
+            }
+            composable(
+                route = AppRoutes.ALARM_EDITOR_PATTERN,
+                arguments = listOf(
+                    navArgument("alarmId") {
+                        type = NavType.LongType
+                        defaultValue = 0L
+                    }
+                )
+            ) {
+                AlarmEditorScreen(
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable(TopLevelTab.ROUTINES.route) {
                 PlaceholderRoutinesTab()
@@ -222,32 +253,8 @@ private fun NotAlarmBottomBar(
 }
 
 @Composable
-private fun PlaceholderAlarmsTab() {
-    val tokens = LocalAppTokens.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        NotAlarmCard(contentPadding = PaddingValues(18.dp)) {
-            ClockFaceView(
-                style = tokens.clockFaceStyle,
-                nextAlarmLabel = "Alarm motoru Faz 4'te bağlanıyor"
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        NotAlarmEmptyState(
-            icon = Icons.Outlined.Alarm,
-            title = "Alarmlar & Hatırlatıcılar",
-            subtitle = "Saat yüzünü ayarlardan Dijital, Minimal veya Analog olarak değiştirebilirsin."
-        )
-    }
-}
-
-@Composable
 private fun PlaceholderRoutinesTab() {
-    androidx.compose.foundation.layout.Box(
+    Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {

@@ -1,17 +1,21 @@
 package com.notalarm.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.notalarm.app.core.datastore.UserPreferences
 import com.notalarm.app.core.datastore.UserPreferencesRepository
 import com.notalarm.app.core.designsystem.NotAlarmTheme
+import com.notalarm.app.system.alarm.AlarmContracts
 import com.notalarm.app.ui.navigation.NotAlarmAppShell
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,15 +39,39 @@ class MainViewModel @Inject constructor(
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val mainViewModel: MainViewModel by viewModels()
+    private var openNoteId by mutableStateOf<Long?>(null)
+    private var launchRoutineId by mutableStateOf<Long?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        parseIntentExtras(intent)
         setContent {
             val preferences by mainViewModel.preferences.collectAsStateWithLifecycle()
             NotAlarmTheme(preferences = preferences) {
-                NotAlarmAppShell()
+                NotAlarmAppShell(
+                    openNoteId = openNoteId,
+                    launchRoutineId = launchRoutineId,
+                    onDeepLinkConsumed = {
+                        openNoteId = null
+                        launchRoutineId = null
+                    }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseIntentExtras(intent)
+    }
+
+    private fun parseIntentExtras(intent: Intent?) {
+        if (intent == null) return
+        val noteId = intent.getLongExtra(AlarmContracts.EXTRA_OPEN_NOTE_ID, -1L)
+        if (noteId > 0L) openNoteId = noteId
+        val routineId = intent.getLongExtra(AlarmContracts.EXTRA_LAUNCH_ROUTINE_ID, -1L)
+        if (routineId > 0L) launchRoutineId = routineId
     }
 }

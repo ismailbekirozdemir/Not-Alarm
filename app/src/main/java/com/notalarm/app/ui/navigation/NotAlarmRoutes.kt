@@ -20,9 +20,12 @@ enum class TopLevelTab(
 object AppRoutes {
     const val SETTINGS = "settings"
     const val NOTE_EDITOR_PATTERN = "note_editor?noteId={noteId}&mode={mode}"
+    const val ALARM_EDITOR_PATTERN = "alarm_editor?alarmId={alarmId}"
 
     fun noteEditor(
         noteId: Long = 0L,
         mode: NoteCaptureMode = NoteCaptureMode.TEXT
     ): String = "note_editor?noteId=$noteId&mode=${mode.name}"
+
+    fun alarmEditor(alarmId: Long = 0L): String = "alarm_editor?alarmId=$alarmId"
 }

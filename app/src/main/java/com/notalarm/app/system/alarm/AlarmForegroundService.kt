@@ -1,0 +1,276 @@
+package com.notalarm.app.system.alarm
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.UserManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.core.app.ServiceCompat
+import com.notalarm.app.core.database.entity.AlarmEntity
+import com.notalarm.app.core.database.repository.AlarmRepository
+import com.notalarm.app.core.database.repository.NoteRepository
+import com.notalarm.app.domain.alarm.NextTriggerCalculator
+import com.notalarm.app.system.alarm.DirectBootAlarmMirror.Companion.toFallbackEntity
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class AlarmForegroundService : Service() {
+
+    @Inject lateinit var alarmRepository: AlarmRepository
+    @Inject lateinit var noteRepository: NoteRepository
+    @Inject lateinit var alarmScheduler: AlarmScheduler
+    @Inject lateinit var directBootMirror: DirectBootAlarmMirror
+    @Inject lateinit var notificationHelper: NotificationHelper
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var mediaPlayer: MediaPlayer? = null
+    private var fadeJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var activeAlarmId: Long = -1L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        val alarmId = intent?.getLongExtra(AlarmContracts.EXTRA_ALARM_ID, activeAlarmId) ?: activeAlarmId
+
+        when (action) {
+            AlarmContracts.ACTION_DISMISS_ALARM -> {
+                serviceScope.launch(Dispatchers.IO) {
+                    finalizeAlarmOnDismiss(alarmId)
+                    stopRingingAndSelf()
+                }
+            }
+
+            AlarmContracts.ACTION_SNOOZE_ALARM -> {
+                serviceScope.launch(Dispatchers.IO) {
+                    val alarm = loadAlarmSafe(alarmId)
+                    if (alarm != null && alarm.currentSnoozeCount < alarm.maxSnoozes) {
+                        alarmScheduler.scheduleSnooze(alarm, alarm.snoozeMinutes)
+                    }
+                    stopRingingAndSelf()
+                }
+            }
+
+            else -> {
+                if (alarmId <= 0L) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                activeAlarmId = alarmId
+                acquireWakeLock()
+
+                // Enter foreground immediately with a valid notification before async DB load
+                val initialNotif = notificationHelper.buildAlarmForegroundNotification(
+                    alarmId = alarmId,
+                    label = "Alarm",
+                    hour = 0,
+                    minute = 0,
+                    noteSnippet = null
+                )
+                startForegroundCompat(alarmId, initialNotif)
+
+                serviceScope.launch {
+                    val alarm = loadAlarmSafe(alarmId)
+                    if (alarm == null) {
+                        stopRingingAndSelf()
+                        return@launch
+                    }
+                    val noteSnippet = loadNoteSnippetSafe(alarm.noteId)
+                    val richNotif = notificationHelper.buildAlarmForegroundNotification(
+                        alarmId = alarmId,
+                        label = alarm.label,
+                        hour = alarm.hour,
+                        minute = alarm.minute,
+                        noteSnippet = noteSnippet
+                    )
+                    startForegroundCompat(alarmId, richNotif)
+                    startAlarmAudio(alarm)
+                    if (alarm.vibrate) startVibration()
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundCompat(alarmId: Long, notification: android.app.Notification) {
+        val notifId = NotificationHelper.alarmForegroundNotificationId(alarmId)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(
+                this,
+                notifId,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } else {
+            startForeground(notifId, notification)
+        }
+    }
+
+    private suspend fun loadAlarmSafe(alarmId: Long): AlarmEntity? {
+        val userManager = getSystemService(Context.USER_SERVICE) as UserManager
+        return if (userManager.isUserUnlocked) {
+            alarmRepository.getAlarmById(alarmId) ?: directBootMirror.findEntry(alarmId)?.toFallbackEntity()
+        } else {
+            directBootMirror.findEntry(alarmId)?.toFallbackEntity()
+        }
+    }
+
+    private suspend fun loadNoteSnippetSafe(noteId: Long?): String? {
+        if (noteId == null) return null
+        val userManager = getSystemService(Context.USER_SERVICE) as UserManager
+        if (!userManager.isUserUnlocked) return null
+        val detail = noteRepository.getNoteById(noteId) ?: return null
+        return detail.note.title.ifBlank {
+            detail.note.body.ifBlank {
+                detail.checklistItems.firstOrNull()?.text.orEmpty()
+            }
+        }.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun finalizeAlarmOnDismiss(alarmId: Long) {
+        if (alarmId <= 0L) return
+        val userManager = getSystemService(Context.USER_SERVICE) as UserManager
+        if (!userManager.isUserUnlocked) {
+            directBootMirror.removeEntry(alarmId)
+            return
+        }
+        val alarm = alarmRepository.getAlarmById(alarmId) ?: return
+        if (alarm.repeatDaysMask != 0) {
+            val next = NextTriggerCalculator.computeNextTrigger(
+                hour = alarm.hour,
+                minute = alarm.minute,
+                repeatDaysMask = alarm.repeatDaysMask
+            )
+            alarmRepository.updateTriggerState(alarmId, next, 0, true)
+            alarmScheduler.syncAlarm(alarm.copy(triggerAtEpochMs = next, currentSnoozeCount = 0, isEnabled = true))
+        } else {
+            alarmRepository.updateTriggerState(alarmId, null, 0, false)
+            alarmScheduler.cancelAlarm(alarmId)
+        }
+    }
+
+    private fun startAlarmAudio(alarm: AlarmEntity) {
+        stopAudioAndVibration()
+        val uri = alarm.soundUri?.let { Uri.parse(it) }
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        val player = MediaPlayer()
+        try {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setLegacyStreamType(AudioManager.STREAM_ALARM)
+                    .build()
+            )
+            if (uri != null) {
+                player.setDataSource(this, uri)
+            }
+            player.isLooping = true
+            player.prepare()
+            val fadeSeconds = alarm.fadeInSeconds.coerceIn(0, 60)
+            if (fadeSeconds > 0) {
+                player.setVolume(0.08f, 0.08f)
+                player.start()
+                fadeJob = serviceScope.launch {
+                    val steps = fadeSeconds * 4
+                    for (step in 1..steps) {
+                        if (!isActive) break
+                        val vol = (0.08f + (0.92f * step / steps.toFloat())).coerceIn(0.08f, 1f)
+                        runCatching { player.setVolume(vol, vol) }
+                        delay(250L)
+                    }
+                }
+            } else {
+                player.setVolume(1f, 1f)
+                player.start()
+            }
+            mediaPlayer = player
+        } catch (_: Exception) {
+            runCatching { player.release() }
+        }
+    }
+
+    private fun startVibration() {
+        val pattern = longArrayOf(0L, 650L, 450L)
+        val effect = VibrationEffect.createWaveform(pattern, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            vm.defaultVibrator.vibrate(effect)
+        } else {
+            @Suppress("DEPRECATION")
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            vibrator.vibrate(effect)
+        }
+    }
+
+    private fun stopAudioAndVibration() {
+        fadeJob?.cancel()
+        fadeJob = null
+        runCatching { mediaPlayer?.stop() }
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            vm.defaultVibrator.cancel()
+        } else {
+            @Suppress("DEPRECATION")
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            vibrator.cancel()
+        }
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "notalarm:AlarmRingWakeLock")
+            .apply { acquire(10 * 60_000L) }
+    }
+
+    private fun stopRingingAndSelf() {
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            stopAudioAndVibration()
+            if (activeAlarmId > 0L) {
+                notificationHelper.cancelAlarmNotification(activeAlarmId)
+            }
+            runCatching {
+                if (wakeLock?.isHeld == true) wakeLock?.release()
+            }
+            wakeLock = null
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        stopAudioAndVibration()
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+}
