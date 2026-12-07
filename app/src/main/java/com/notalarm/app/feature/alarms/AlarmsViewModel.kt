@@ -36,6 +36,7 @@ data class AlarmsUiState(
     val filter: AlarmListFilter = AlarmListFilter.ALL,
     val nextAlarmLabel: String? = null,
     val exactAlarmsAllowed: Boolean = true,
+    val ringingAlarmId: Long? = null,
     val isLoading: Boolean = true
 )
 
@@ -45,7 +46,8 @@ class AlarmsViewModel @Inject constructor(
     private val noteRepository: NoteRepository,
     private val routineRepository: RoutineRepository,
     private val alarmSchedulingPort: AlarmSchedulingPort,
-    private val alarmScheduler: com.notalarm.app.system.alarm.AlarmScheduler
+    private val alarmScheduler: com.notalarm.app.system.alarm.AlarmScheduler,
+    activeAlarmState: com.notalarm.app.system.alarm.ActiveAlarmState
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(AlarmListFilter.ALL)
@@ -54,8 +56,9 @@ class AlarmsViewModel @Inject constructor(
         alarmRepository.observeAllAlarms(),
         noteRepository.observeActiveNotes(),
         routineRepository.observeRoutines(),
-        filter
-    ) { alarms, notes, routines, activeFilter ->
+        filter,
+        activeAlarmState.ringingAlarmId
+    ) { alarms, notes, routines, activeFilter, ringingId ->
         val noteTitles = notes.associate { it.note.id to it.note.title }
         val routineNames = routines.associate { it.routine.id to it.routine.name }
         val nowMs = System.currentTimeMillis()
@@ -106,6 +109,7 @@ class AlarmsViewModel @Inject constructor(
             filter = activeFilter,
             nextAlarmLabel = nextLabel,
             exactAlarmsAllowed = alarmScheduler.canScheduleExactAlarms(),
+            ringingAlarmId = ringingId,
             isLoading = false
         )
     }.stateIn(

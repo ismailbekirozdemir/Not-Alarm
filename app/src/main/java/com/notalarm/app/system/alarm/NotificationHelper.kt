@@ -29,6 +29,8 @@ class NotificationHelper @Inject constructor(
             description = "Tam ekran çalan alarmlar"
             setSound(null, null)
             enableVibration(false)
+            enableLights(true)
+            setBypassDnd(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
@@ -71,7 +73,10 @@ class NotificationHelper @Inject constructor(
     ): Notification {
         ensureChannelsCreated()
         val ringIntent = Intent(context, AlarmRingActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION
             putExtra(AlarmContracts.EXTRA_ALARM_ID, alarmId)
         }
         val ringPending = PendingIntent.getActivity(
@@ -100,9 +105,11 @@ class NotificationHelper @Inject constructor(
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(body)
+            .setTicker(title)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(ringPending)
@@ -233,7 +240,7 @@ class NotificationHelper @Inject constructor(
     }
 
     companion object {
-        const val CHANNEL_ALARMS_URGENT = "alarms_urgent"
+        const val CHANNEL_ALARMS_URGENT = "alarms_ringing_v2"
         const val CHANNEL_REMINDERS_STANDARD = "reminders_standard"
         const val CHANNEL_REMINDERS_SILENT = "reminders_silent"
         const val CHANNEL_ROUTINE_ACTIVE = "routine_active"

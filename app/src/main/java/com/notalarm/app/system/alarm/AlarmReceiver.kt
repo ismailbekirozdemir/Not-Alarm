@@ -50,9 +50,26 @@ class AlarmReceiver : BroadcastReceiver() {
                 if (alarm.deliveryType == AlarmDeliveryType.ALARM || isEscalation) {
                     alarmScheduler.cancelEscalation(alarmId)
                     notificationHelper.cancelReminderNotification(alarmId)
+                    val linkedNote = if (unlocked && alarm.noteId != null) {
+                        noteRepository.getNoteById(alarm.noteId)
+                    } else {
+                        null
+                    }
+                    val noteSnippet = linkedNote?.note?.title?.ifBlank {
+                        linkedNote.note.body.ifBlank {
+                            linkedNote.checklistItems.firstOrNull()?.text.orEmpty()
+                        }
+                    }?.takeIf { it.isNotBlank() }
+
                     val serviceIntent = Intent(context, AlarmForegroundService::class.java).apply {
                         action = AlarmContracts.ACTION_START_ALARM
                         putExtra(AlarmContracts.EXTRA_ALARM_ID, alarmId)
+                        putExtra(AlarmContracts.EXTRA_ALARM_LABEL, alarm.label)
+                        putExtra(AlarmContracts.EXTRA_ALARM_HOUR, alarm.hour)
+                        putExtra(AlarmContracts.EXTRA_ALARM_MINUTE, alarm.minute)
+                        if (noteSnippet != null) {
+                            putExtra(AlarmContracts.EXTRA_NOTE_SNIPPET, noteSnippet)
+                        }
                     }
                     ContextCompat.startForegroundService(context, serviceIntent)
                 } else {

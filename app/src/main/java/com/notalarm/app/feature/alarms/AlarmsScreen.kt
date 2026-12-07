@@ -1,5 +1,6 @@
 package com.notalarm.app.feature.alarms
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,8 @@ import com.notalarm.app.core.designsystem.components.SegmentedSelector
 import com.notalarm.app.core.model.AlarmDeliveryType
 import com.notalarm.app.core.model.DismissChallengeType
 import com.notalarm.app.domain.alarm.WeekdayMask
+import com.notalarm.app.system.alarm.AlarmContracts
+import com.notalarm.app.system.alarm.AlarmRingActivity
 import java.util.Locale
 
 @Composable
@@ -65,6 +69,7 @@ fun AlarmsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tokens = LocalAppTokens.current
+    val context = LocalContext.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -72,6 +77,41 @@ fun AlarmsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            uiState.ringingAlarmId?.let { activeId ->
+                item {
+                    NotAlarmCard(
+                        highlighted = true,
+                        contentPadding = PaddingValues(12.dp),
+                        onClick = {
+                            val ringIntent = Intent(context, AlarmRingActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                putExtra(AlarmContracts.EXTRA_ALARM_ID, activeId)
+                            }
+                            context.startActivity(ringIntent)
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Alarm,
+                                contentDescription = null,
+                                tint = tokens.colors.accent
+                            )
+                            Text(
+                                text = "Alarm çalıyor — Kapatma ekranını aç",
+                                style = tokens.typography.title,
+                                color = tokens.colors.inkPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 NotAlarmCard(contentPadding = PaddingValues(18.dp)) {
                     ClockFaceView(

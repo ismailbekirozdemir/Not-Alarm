@@ -41,12 +41,14 @@ class AlarmForegroundService : Service() {
     @Inject lateinit var alarmScheduler: AlarmScheduler
     @Inject lateinit var directBootMirror: DirectBootAlarmMirror
     @Inject lateinit var notificationHelper: NotificationHelper
+    @Inject lateinit var activeAlarmState: ActiveAlarmState
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaPlayer: MediaPlayer? = null
     private var fadeJob: Job? = null
     private var autoSilenceJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var screenWakeLock: PowerManager.WakeLock? = null
     private var activeAlarmId: Long = -1L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -57,6 +59,7 @@ class AlarmForegroundService : Service() {
 
         when (action) {
             AlarmContracts.ACTION_DISMISS_ALARM -> {
+                activeAlarmState.clearRinging(alarmId)
                 serviceScope.launch(Dispatchers.IO) {
                     finalizeAlarmOnDismiss(alarmId)
                     stopRingingAndSelf()
@@ -64,6 +67,7 @@ class AlarmForegroundService : Service() {
             }
 
             AlarmContracts.ACTION_SNOOZE_ALARM -> {
+                activeAlarmState.clearRinging(alarmId)
                 serviceScope.launch(Dispatchers.IO) {
                     val alarm = loadAlarmSafe(alarmId)
                     if (alarm != null && alarm.currentSnoozeCount < alarm.maxSnoozes) {
@@ -79,17 +83,25 @@ class AlarmForegroundService : Service() {
                     return START_NOT_STICKY
                 }
                 activeAlarmId = alarmId
+                activeAlarmState.setRinging(alarmId)
                 acquireWakeLock()
+                wakeScreenBrieflyIfOff()
 
-                // Enter foreground immediately with a valid notification before async DB load
+                val extraLabel = intent?.getStringExtra(AlarmContracts.EXTRA_ALARM_LABEL).orEmpty()
+                val extraHour = intent?.getIntExtra(AlarmContracts.EXTRA_ALARM_HOUR, -1) ?: -1
+                val extraMinute = intent?.getIntExtra(AlarmContracts.EXTRA_ALARM_MINUTE, -1) ?: -1
+                val extraSnippet = intent?.getStringExtra(AlarmContracts.EXTRA_NOTE_SNIPPET)
+
+                // Enter foreground immediately with the full-screen notification
                 val initialNotif = notificationHelper.buildAlarmForegroundNotification(
                     alarmId = alarmId,
-                    label = "Alarm",
-                    hour = 0,
-                    minute = 0,
-                    noteSnippet = null
+                    label = extraLabel.ifBlank { "Alarm" },
+                    hour = if (extraHour in 0..23) extraHour else 0,
+                    minute = if (extraMinute in 0..59) extraMinute else 0,
+                    noteSnippet = extraSnippet
                 )
                 startForegroundCompat(alarmId, initialNotif)
+                launchAlarmRingActivity(alarmId)
 
                 serviceScope.launch {
                     val alarm = loadAlarmSafe(alarmId)
@@ -97,7 +109,7 @@ class AlarmForegroundService : Service() {
                         stopRingingAndSelf()
                         return@launch
                     }
-                    val noteSnippet = loadNoteSnippetSafe(alarm.noteId)
+                    val noteSnippet = extraSnippet ?: loadNoteSnippetSafe(alarm.noteId)
                     val richNotif = notificationHelper.buildAlarmForegroundNotification(
                         alarmId = alarmId,
                         label = alarm.label,
@@ -271,9 +283,35 @@ class AlarmForegroundService : Service() {
             .apply { acquire(AUTO_SILENCE_MS) }
     }
 
+    @Suppress("DEPRECATION")
+    private fun wakeScreenBrieflyIfOff() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isInteractive) {
+            runCatching {
+                screenWakeLock?.let { if (it.isHeld) it.release() }
+                screenWakeLock = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "notalarm:AlarmScreenWakeLock"
+                ).apply { acquire(3_500L) }
+            }
+        }
+    }
+
+    private fun launchAlarmRingActivity(alarmId: Long) {
+        val ringIntent = Intent(this, AlarmRingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            putExtra(AlarmContracts.EXTRA_ALARM_ID, alarmId)
+        }
+        runCatching { startActivity(ringIntent) }
+    }
+
     private fun stopRingingAndSelf() {
         serviceScope.launch(Dispatchers.Main.immediate) {
             stopAudioAndVibration()
+            activeAlarmState.clearRinging(activeAlarmId)
             if (activeAlarmId > 0L) {
                 notificationHelper.cancelAlarmNotification(activeAlarmId)
             }
@@ -282,8 +320,10 @@ class AlarmForegroundService : Service() {
             )
             runCatching {
                 if (wakeLock?.isHeld == true) wakeLock?.release()
+                if (screenWakeLock?.isHeld == true) screenWakeLock?.release()
             }
             wakeLock = null
+            screenWakeLock = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -291,8 +331,10 @@ class AlarmForegroundService : Service() {
 
     override fun onDestroy() {
         stopAudioAndVibration()
+        activeAlarmState.clearRinging(activeAlarmId)
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()
+            if (screenWakeLock?.isHeld == true) screenWakeLock?.release()
         }
         serviceScope.cancel()
         super.onDestroy()

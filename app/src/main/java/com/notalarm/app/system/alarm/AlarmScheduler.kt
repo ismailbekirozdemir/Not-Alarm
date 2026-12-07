@@ -29,6 +29,10 @@ object AlarmContracts {
 
     const val EXTRA_ALARM_ID = "extra_alarm_id"
     const val EXTRA_IS_ESCALATION = "extra_is_escalation"
+    const val EXTRA_ALARM_LABEL = "extra_alarm_label"
+    const val EXTRA_ALARM_HOUR = "extra_alarm_hour"
+    const val EXTRA_ALARM_MINUTE = "extra_alarm_minute"
+    const val EXTRA_NOTE_SNIPPET = "extra_note_snippet"
     const val EXTRA_LAUNCH_ROUTINE_ID = "extra_launch_routine_id"
     const val EXTRA_OPEN_NOTE_ID = "extra_open_note_id"
 }

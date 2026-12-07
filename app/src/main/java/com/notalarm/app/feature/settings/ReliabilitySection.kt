@@ -52,6 +52,7 @@ data class ReliabilityStatus(
     val notificationsGranted: Boolean,
     val exactAlarmsGranted: Boolean,
     val fullScreenIntentGranted: Boolean,
+    val overlayGranted: Boolean,
     val batteryOptimizationIgnored: Boolean
 )
 
@@ -123,6 +124,18 @@ fun ReliabilitySection() {
                         } else {
                             openAppNotificationSettings(context)
                         }
+                    }
+                )
+                HorizontalDivider(color = tokens.colors.divider)
+                ReliabilityRow(
+                    title = "Üstte Gösterme (Açılır Pencere)",
+                    subtitle = "Ekran açıkken veya başka uygulamadayken alarm ekranının anında açılmasını sağlar",
+                    granted = status.overlayGranted,
+                    onConfigure = {
+                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        runCatching { context.startActivity(intent) }
                     }
                 )
                 HorizontalDivider(color = tokens.colors.divider)
@@ -206,6 +219,8 @@ private fun readReliabilityStatus(context: Context): ReliabilityStatus {
         true
     }
 
+    val overlayGranted = Settings.canDrawOverlays(context)
+
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     val batteryIgnored = powerManager.isIgnoringBatteryOptimizations(context.packageName)
 
@@ -213,6 +228,7 @@ private fun readReliabilityStatus(context: Context): ReliabilityStatus {
         notificationsGranted = notificationsGranted,
         exactAlarmsGranted = exactAlarmsGranted,
         fullScreenIntentGranted = fullScreenGranted,
+        overlayGranted = overlayGranted,
         batteryOptimizationIgnored = batteryIgnored
     )
 }
