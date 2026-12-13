@@ -1,5 +1,11 @@
 # NotAlarm — Local-First Notes, Alarms & Guided Routines for Android
 
+![Kotlin](https://img.shields.io/badge/Kotlin-2.1.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
+![Android](https://img.shields.io/badge/Android-API_26%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![Architecture](https://img.shields.io/badge/Room_%2B_Hilt-Offline--First-0F172A?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
+
 > **Unified personal productivity tool built with Native Kotlin & Jetpack Compose.** Combines Google Keep-style notes (text, checklists, photos, live-waveform voice notes) with a Doze-resilient alarm/reminder engine, modular dismiss challenges, guided routines, and a token-driven theme engine — with **zero cloud dependencies** and **zero `INTERNET` permission**.
 
 ---
@@ -106,3 +112,9 @@ Minimum SDK: **API 26 (Android 8.0)** • Target & Compile SDK: **API 35 (Androi
 | Notes Wall (Studio) | Alarm Editor & Analog Dial | Lock-Screen Math Challenge | Guided Routine Runner |
 | :---: | :---: | :---: | :---: |
 | *Add capture* | *Add capture* | *Add capture* | *Add capture* |
+
+---
+
+## License
+
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
