@@ -2,6 +2,12 @@
 
 Local-first Android app built with Kotlin and Jetpack Compose that combines notes, reliable alarms, and daily routines. It has no cloud backend and does not request the `INTERNET` permission.
 
+## Screenshots
+
+| Alarms | Routines | Notes |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/alarms.jpg" alt="Alarms screen" width="240" /> | <img src="docs/screenshots/routines.jpg" alt="Routines screen" width="240" /> | <img src="docs/screenshots/notes.jpg" alt="Notes screen" width="240" /> |
+
 ## Features
 
 - **Notes & Media:** Text notes, checklists, camera/gallery photos (EXIF rotation, downscaling, orphan cleanup), M4A/AAC voice recordings with live waveform and seekable playback, `#tag` filtering, pinning, archiving, and local search.
